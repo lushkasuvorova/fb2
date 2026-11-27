@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:fb2/js/scroll_save.dart';
 import 'package:flutter/material.dart';
 import 'package:open_with_app/open_with_app.dart';
-import 'parsers/fb2_parser.dart';
-import 'parsers/txt_parser.dart';
-import 'parsers/epub_parser.dart';
+import 'parsers/book_parser.dart';
 import 'inject_lines/inject_lines.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'services/reading_storage.dart';
@@ -26,9 +24,7 @@ class _MainAppState extends State<MainApp> {
   final _plugin = OpenWithApp();
   late final WebViewController _controller;
   StreamSubscription<String?>? _fileSubscription;
-  final _fb2Parser = Fb2Parser();
-  final _txtParser = TxtParser();
-  final _epubParser = EpubParser();
+  final _bookParser = BookParser();
   final _injectLines = InjectLines();
   final _storage = ReadingStorage();
   
@@ -131,7 +127,7 @@ class _MainAppState extends State<MainApp> {
 
   // ========== ЗАГРУЗКА ФАЙЛА ==========
   
-  Future<void> _loadFile(String? path) async {
+    Future<void> _loadFile(String? path) async {
     if (path == null) return;
     
     setState(() {
@@ -142,43 +138,10 @@ class _MainAppState extends State<MainApp> {
     
     try {
       debugPrint('Загружаем файл: $path');
-      final file = File(path);
-      final String htmlContent;
-
-      if (await _isZipArchive(file)) {
-        htmlContent = await _epubParser.parse(path);
-      } else {
-      
-        final rawText = await File(path).readAsString();
-        if (rawText.contains('\u0000')) {
-          throw Exception('Файл является бинарным и не содержит читаемого текста');
-        }
-        final trimmed = rawText.trimLeft();
-
-        // Если файл начинается с XML-объявления или корневого тега FB2 — парсим как FB2
-        final isFb2 = trimmed.startsWith('<?xml') || trimmed.contains('<FictionBook');
-        
-        htmlContent = isFb2
-            ? await _fb2Parser.parse(rawText)
-            : await _txtParser.parse(rawText);
-      }
-
+      final htmlContent = await _bookParser.parseFile(path);
       await _controller.loadHtmlString(htmlContent);
-      
     } catch (e) {
-      _controller.loadHtmlString('<html><body><p>Ошибка: $e</p></body></html>');
-    }
-
-  }
-
-  /// Читает только первые 2 байта файла и проверяет ZIP-сигнатуру ('PK')
-  Future<bool> _isZipArchive(File file) async {
-    final raf = await file.open();
-    try {
-      final header = await raf.read(2);
-      return header.length == 2 && header[0] == 0x50 && header[1] == 0x4B;
-    } finally {
-      await raf.close();
+      await _controller.loadHtmlString('<html><body><p>Ошибка: $e</p></body></html>');
     }
   }
 
